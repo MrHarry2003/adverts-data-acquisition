@@ -99,6 +99,92 @@ The runner executes `notebook.ipynb` using Papermill.
 
 Both log files are created in the project-level `logs/` directory by `run_pipeline.py`. In a scheduled run, check `logs/errors.log` first if the pipeline stops unexpectedly, then use `logs/runs.log` to confirm the most recent successful execution.
 
+
 ## Presentation Summary
 
 This project is a small end-to-end acquisition pipeline: RSS is the source, an HTTP request with proxy support is the ingestion mechanism, XML and HTML parsing are the transformation stage, and PostgreSQL is the structured system of record. Raw XML and images provide traceability and supporting media. GUID-based deduplication makes the pipeline repeatable, while scheduled notebook execution supports regular collection of new listings.
+
+## Monitoring
+
+Run these on the VM from the project folder (`~/adverts-data-acquisition`).
+
+**Success log** (one line per successful run)
+```bash
+tail -n 20 logs/runs.log
+tail -f logs/runs.log                      # follow live (Ctrl+C to stop)
+grep -c "Pipeline run succeeded" logs/runs.log   # total successful runs
+```
+
+**Error log** (failures with the traceback)
+```bash
+tail -n 30 logs/errors.log
+grep -c "Notebook run failed" logs/errors.log    # total failed runs
+```
+
+**Cron output** (shell-level problems, such as a wrong path)
+```bash
+tail -n 20 logs/cron.log
+```
+
+**Check that the cron job is installed**
+```bash
+crontab -l
+```
+
+**Check disk usage**
+```bash
+du -sh data logs
+```
+
+## Verifying data in the database
+
+Run these on the VM. Connect with the values in `.env`:
+
+```bash
+psql -h localhost -U <DB_USER> -d <DB_NAME>
+```
+
+Useful psql commands: `\dt` (list tables), `\d listing` (show columns), `\x` (toggle one-column-per-line output), `\q` (quit).
+
+**Total rows and latest save**
+```sql
+SELECT COUNT(*) AS total, MAX(fetched_at) AS last_saved FROM listing;
+```
+
+**Latest added listing**
+```sql
+SELECT guid, title, price, county, area, published_at, fetched_at
+FROM listing
+ORDER BY fetched_at DESC
+LIMIT 1;
+```
+
+**Rows saved in the last hour**
+```sql
+SELECT COUNT(*) FROM listing WHERE fetched_at > now() - interval '1 hour';
+```
+
+**Duplicate check** (should return no rows)
+```sql
+SELECT guid, COUNT(*) FROM listing GROUP BY guid HAVING COUNT(*) > 1;
+```
+
+**Missing values per column**
+```sql
+SELECT
+    COUNT(*) FILTER (WHERE title IS NULL)      AS no_title,
+    COUNT(*) FILTER (WHERE price IS NULL)      AS no_price,
+    COUNT(*) FILTER (WHERE county IS NULL)     AS no_county,
+    COUNT(*) FILTER (WHERE image_path IS NULL) AS no_image
+FROM listing;
+```
+
+**Listings per county**
+```sql
+SELECT county, COUNT(*) FROM listing GROUP BY county ORDER BY 2 DESC;
+```
+
+**Price sanity check**
+```sql
+SELECT MIN(price), MAX(price), ROUND(AVG(price), 2) FROM listing;
+```
