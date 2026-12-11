@@ -188,3 +188,5 @@ SELECT county, COUNT(*) FROM listing GROUP BY county ORDER BY 2 DESC;
 ```sql
 SELECT MIN(price), MAX(price), ROUND(AVG(price), 2) FROM listing;
 ```
+
+Above formatting has been done using AI. 
